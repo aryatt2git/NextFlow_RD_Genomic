@@ -7,14 +7,17 @@ process MULTIQC {
 
     input:
     path(qc_files, stageAs: "qc_input/*")  // collect all QC outputs
+    val step
 
     output:
-    path "multiqc_report.html", emit: report
+    path "${step}/multiqc_report.html", emit: report
 
     script:
     """
+    mkdir -p ${step}
+
     multiqc qc_input/ \
-        --outdir . \
+        --outdir ${step} \
         --filename multiqc_report.html \
         --verbose
     """

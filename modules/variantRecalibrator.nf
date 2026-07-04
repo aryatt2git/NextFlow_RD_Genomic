@@ -9,7 +9,7 @@ process variantRecalibrator {
 
     tag "$vcf"
 
-    publishDir("$params.outdir/VCF", mode: "copy")
+    publishDir("$params.outdir/VQSR", mode: "copy")
 
     input:
     tuple val(sample_id), file(vcf), file(vcfIndex)
@@ -18,7 +18,7 @@ process variantRecalibrator {
     path qsrc_vcf
 
     output:
-    tuple val(sample_id), file("${vcf.baseName}.recalibrated.vcf")
+    tuple val(sample_id), path("${vcf.baseName}.recalibrated.vcf")
 
     script:
     def knownSitesArgsStr = knownSitesArgs.join(' ')
@@ -86,6 +86,8 @@ process variantRecalibrator {
             ${knownSitesArgsStr} \
             -an QD -an MQ -an MQRankSum -an ReadPosRankSum -an FS -an SOR \
             -mode SNP \
+            --max-gaussians 4 \
+            --bad-lod-score-cutoff 20.0 \
             -tranches-file ${vcf.baseName}.recalibrated_SNP.tranches \
             -O ${vcf.baseName}.recalibrated_SNP.recal
         # Apply VQSR for SNPs
@@ -104,6 +106,8 @@ process variantRecalibrator {
             ${knownSitesArgsStr} \
             -an QD -an DP -an FS -an SOR -an ReadPosRankSum -an MQRankSum \
             -mode INDEL \
+            --max-gaussians 4 \
+            --bad-lod-score-cutoff 20.0 \
             -tranches-file ${vcf.baseName}.recalibrated_INDEL.tranches \
             -O ${vcf.baseName}.recalibrated_INDEL.recal
         # Apply VQSR for INDELs

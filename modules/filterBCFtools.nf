@@ -3,7 +3,7 @@ process filterBCF {
     container 'staphb/bcftools:1.23'
 
     tag "$sample_id"
-    publishDir("$params.outdir/VCF", mode: "copy")
+    publishDir("$params.outdir/BCF", mode: "copy")
 
     input:
     tuple val(sample_id), path(vcf)

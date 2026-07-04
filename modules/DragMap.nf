@@ -20,7 +20,16 @@ process DragMap {
     """
     echo "Mapping reads to reference using DragMap."
 
-    dragen-os --num-threads ${task.cpus} -r "${dragen_index}" -1 "${trimmed_reads[0]}" -2 "${trimmed_reads[1]}" > "${sample_id}_dragmap.bam"
+    # Generate DragMap hash table
+    # dragen-os --build-hash-table true --num-threads 4 --ht-reference  --output-directory dragen_index
+
+    dragen-os \\
+        --num-threads ${task.cpus} \\
+        -r "${dragen_index}" \\
+        --RGID ${sample_id} \\
+        --RGSM ${sample_id} \\
+        -1 "${trimmed_reads[0]}" \\
+        -2 "${trimmed_reads[1]}" > "${sample_id}_dragmap.bam"
 
     echo "Mapping complete."
     """

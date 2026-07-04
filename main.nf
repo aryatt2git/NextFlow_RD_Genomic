@@ -33,13 +33,20 @@ if (params.fastqc) {
 if (params.fastp) {
     include { FASTP } from './modules/fastp'
 }
+include { FALCO as FALCO_RAW } from './modules/falco'
+include { FALCO as FALCO_TRIMMED } from './modules/falco'
 include { sortBam } from './modules/sortBam'
 include { markDuplicates } from './modules/markDuplicates'
 include { indexBam } from './modules/indexBam'
-include { SAMTOOLS_STATS } from './modules/samtools_stats'
+include { SAMTOOLS_STATS as SAMTOOLS_STATS_RAW} from './modules/samtools_stats'
+include { SAMTOOLS_STATS as SAMTOOLS_STATS_RECALIB} from './modules/samtools_stats'
 include { FASTQC_BAM } from './modules/fastqc_BAMS'
-include { QUALIMAP } from './modules/qualimap'
-include { MULTIQC } from './modules/multiqc'
+include { FALCO_BAM as FALCO_BAM_RAW } from './modules/falco_BAMS'
+include { FALCO_BAM as FALCO_BAM_RECALIB } from './modules/falco_BAMS'
+include { QUALIMAP as QUALIMAP_RAW } from './modules/qualimap'
+include { QUALIMAP as QUALIMAP_RECALIB } from './modules/qualimap'
+include { MULTIQC as MULTIQC_RAW } from './modules/multiqc'
+include { MULTIQC as MULTIQC_RECALIB } from './modules/multiqc'
 include { filterBCF } from './modules/filterBCFtools'
 include { happy } from './modules/happy'
 if (params.bqsr) {
@@ -121,10 +128,13 @@ workflow {
         FASTQC(read_pairs_ch)
     }
 
+    FALCO_RAW(read_pairs_ch)
+
     // Run FASTP on read pairs
     if (params.fastp) {
-        FASTP(read_pairs_ch)
+        FASTP(read_pairs_ch, '/home/ubuntu/Desktop/Repos/NextFlow_RD_Genomic_AR/adapters.fasta')
         read_pairs_ch = FASTP.out.trimmed_reads
+        FALCO_TRIMMED(read_pairs_ch)
     }
 
     // Align reads to the indexed genome
@@ -153,19 +163,19 @@ workflow {
     indexed_bam_ch = indexBam(mark_ch)
 
     // QC the BAM files using samtools, fastaQC and Qualimap
-    SAMTOOLS_STATS(indexed_bam_ch)
-    FASTQC_BAM(indexed_bam_ch)
-    QUALIMAP(indexed_bam_ch, (params.query_bed))
+    SAMTOOLS_STATS_RAW(indexed_bam_ch)
+    FALCO_BAM_RAW(indexed_bam_ch)
+    QUALIMAP_RAW(indexed_bam_ch, (params.query_bed))
 
     // Gather the outputs for MULTIQC input and execute MULTIQC
     multiqc_input = Channel.empty()
-        .mix(SAMTOOLS_STATS.out.flagstat.map { it[1] })
-        .mix(SAMTOOLS_STATS.out.stats.map    { it[1] })
-        .mix(FASTQC_BAM.out.zip.map          { it[1] })
-        .mix(QUALIMAP.out.results.map        { it[1] })
+        .mix(SAMTOOLS_STATS_RAW.out.flagstat.map { it[1] })
+        .mix(SAMTOOLS_STATS_RAW.out.stats.map    { it[1] })
+        .mix(FALCO_BAM_RAW.out.txt.map          { it[1] })
+        .mix(QUALIMAP_RAW.out.results.map        { it[1] })
         .collect()
 
-    MULTIQC(multiqc_input)
+    MULTIQC_RAW(multiqc_input, 'PRE-recalibration')
 
     // Conditionally run mapDamage if degraded_dna parameter is set
     if (params.degraded_dna) {
@@ -185,7 +195,23 @@ workflow {
 
     if (params.bqsr) {
         // Run BQSR on indexed BAM files
-        bqsr_ch = baseRecalibrator(mapDamage_ch, knownSites_ch, indexed_genome_ch.collect(), qsrc_vcf_ch.collect())
+        baseRecalibrator(mapDamage_ch, knownSites_ch, indexed_genome_ch.collect(), qsrc_vcf_ch.collect())
+        bqsr_ch = baseRecalibrator.out.bqsr
+
+        // QC the BAM files using samtools, fastaQC and Qualimap
+        SAMTOOLS_STATS_RECALIB(bqsr_ch)
+        FALCO_BAM_RECALIB(bqsr_ch)
+        QUALIMAP_RECALIB(bqsr_ch, (params.query_bed))
+
+        // Gather the outputs for MULTIQC input and execute MULTIQC
+        multiqc_input = Channel.empty()
+            .mix(SAMTOOLS_STATS_RECALIB.out.flagstat.map { it[1] })
+            .mix(SAMTOOLS_STATS_RECALIB.out.stats.map    { it[1] })
+            .mix(FALCO_BAM_RECALIB.out.txt.map          { it[1] })
+            .mix(QUALIMAP_RECALIB.out.results.map        { it[1] })
+            .collect()
+
+        MULTIQC_RECALIB(multiqc_input, 'POST-recalibration')
 
     } else {
         // If BQSR is skipped, just pass through the mapDamage_ch channel
@@ -216,9 +242,9 @@ workflow {
         DeepVariant(bqsr_ch, indexed_genome_ch.collect())
 
         // Collect all GVCF paths into one list
-        gvcf_ch = DeepVariant.out.gvcf.collect()
+        final_final_vcf_ch = DeepVariant.out.gvcf.collect()
 
-        all_gvcf_ch = gvcf_ch
+        all_gvcf_ch = final_final_vcf_ch
             .collect { listOfTuples ->
                 def sample_ids = listOfTuples.collate(3).collect { it[0] }   // Collect sample IDs from every 3rd element
                 def gvcf_files = listOfTuples.collate(3).collect { it[1] }    // Collect gVCF files
@@ -229,7 +255,7 @@ workflow {
         jointCallDeepVariant(all_gvcf_ch)
 
         // Pass the output to your filterVCF (the bcftools version we discussed)
-        final_final_vcf_ch = filterDeepVariantVCF(jointCallDeepVariant.out.jointCalls)
+        final_vcf_ch = filterDeepVariantVCF(jointCallDeepVariant.out.jointCalls)
 
     } else if (params.variant_caller == "strelka2") {
         Strelka2(bqsr_ch, indexed_genome_ch.collect())

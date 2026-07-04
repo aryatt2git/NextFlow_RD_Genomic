@@ -26,7 +26,7 @@ process filterDeepVariantVCF {
     #    (Expressed as AD[1]/FORMAT/DP)
 
     bcftools filter \\
-        -e "FMT/GQ < ${min_qual} || FMT/DP < ${min_dp} || (GT='het' && (FMT/AD[:1]/FMT/DP) < 0.2) || FILTER == '.'" \\
+        -e "FMT/GQ < ${min_qual} || FMT/DP < ${min_dp} || (GT='het' && (FMT/AD[:1]/FMT/DP) < 0.2)" \\
         -s "LowConf" \\
         -m + \\
         -O z \\

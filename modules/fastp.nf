@@ -11,6 +11,7 @@ process FASTP {
 
     input:
     tuple val(sample_id), path(reads)
+    path adapter_fasta
 
     output:
     tuple val(sample_id), path("${sample_id}_FASTP/*.fastq.gz"), emit: trimmed_reads
@@ -21,6 +22,7 @@ process FASTP {
     echo "Running FASTP"
     mkdir -p ${sample_id}_FASTP
     fastp \
+        -l 50 \
         -i ${reads[0]} \
         -I ${reads[1]} \
         -o ${sample_id}_FASTP/${sample_id}_1_fastp.fastq.gz \

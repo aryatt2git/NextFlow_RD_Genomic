@@ -25,13 +25,21 @@ process BowTie2 {
     tuple val(sample_id), path("${sample_id}_bowtie2.sam")
 
     script:
+    def rg = "--rg-id ${sample_id} --rg SM:${sample_id} --rg PL:ILLUMINA"
+
     """
     echo "Mapping Reads to Genome"
 
     # Generate BowTie2 index
-    bowtie2-build --threads ${task.cpus} --large-index "${genomeFasta}" GRCh38_index
+    # bowtie2-build --threads ${task.cpus} --large-index "${genomeFasta}" GRCh38_index
 
-    bowtie2 -p ${task.cpus} -x GRCh38_index -1 "${trimmed_reads[0]}" -2 "${trimmed_reads[1]}" -S "${sample_id}_bowtie2.sam"
+    bowtie2 \
+        -p ${task.cpus} \
+        -x /home/ubuntu/Desktop/Repos/NextFlow_RD_Genomic_AR/results/GENOME_IDX/BowTie2_idx_files/GRCh38_index \
+        -1 "${trimmed_reads[0]}" \
+        -2 "${trimmed_reads[1]}" \
+        ${rg} \
+        -S "${sample_id}_bowtie2.sam"
 
     echo "Mapping complete."
     """

@@ -16,6 +16,6 @@ process SAMTOOLS_STATS {
     script:
     """
     samtools flagstat --threads ${task.cpus} ${bam} > ${sample_id}.flagstat
-    samtools stats --threads ${task.cpus} ${bam} > ${sample_id}.stats
+    samtools stats --threads ${task.cpus} -q 30 ${bam} > ${sample_id}.stats
     """
 }

@@ -10,7 +10,7 @@ process baseRecalibrator {
     tag "$bamFile"
 
     // Publish BQSR BAM files to the specified directory
-    publishDir("$params.outdir/BAM", mode: "copy")
+    publishDir("$params.outdir/BQSR", mode: "copy")
 
     input:
     tuple val(sample_id), file(bamFile), file(baiFile)
@@ -19,7 +19,8 @@ process baseRecalibrator {
     path qsrcVcfFiles
 
     output:
-    tuple val(sample_id), file("${bamFile.baseName}_recalibrated.bam"), file("${bamFile.baseName}_recalibrated.bai")
+    tuple val(sample_id), file("${bamFile.baseName}_recalibrated.bam"), file("${bamFile.baseName}_recalibrated.bai"), emit: bqsr
+    path("*.table")
 
     script:
     def knownSitesArgs = knownSites.join(' ')
@@ -44,17 +45,24 @@ process baseRecalibrator {
         -R "\${genomeFasta}" \
         -I ${bamFile} \
         ${knownSitesArgs} \
-        -O ${bamFile.baseName}.recal_data.table
+        -O ${bamFile.baseName}.prerecal_data.table
 
     # Apply BQSR to the input BAM file
     gatk --java-options "-Xmx8G" ApplyBQSR \
         -R "\${genomeFasta}" \
         -I ${bamFile} \
-        --bqsr-recal-file ${bamFile.baseName}.recal_data.table \
+        --bqsr-recal-file ${bamFile.baseName}.prerecal_data.table \
         -O ${bamFile.baseName}_recalibrated.bam
 
     # Index the recalibrated BAM file
     samtools index ${bamFile.baseName}_recalibrated.bam ${bamFile.baseName}_recalibrated.bai
+
+    # Generate recalibration table for the input BAM file
+    gatk --java-options "-Xmx8G" BaseRecalibrator \
+        -R "\${genomeFasta}" \
+        -I ${bamFile.baseName}_recalibrated.bam \
+        ${knownSitesArgs} \
+        -O ${bamFile.baseName}.postrecal_data.table
 
     echo "BQSR Complete"
     """
